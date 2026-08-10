@@ -1,0 +1,575 @@
+// BlueTrace — Continuity Engine for Cleaning Compliance
+// Prisma Schema
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================
+// ORGANIZATION & USERS
+// ============================================================
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  logoUrl   String?
+  email     String?
+  phone     String?
+  address   String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users    User[]
+  sites    Site[]
+  mcsTemplates MCSTemplate[]
+}
+
+enum UserRole {
+  SUPER_ADMIN    // Overall system admin (cleaning company owner/GM)
+  SITE_MANAGER   // Manages a specific site
+  AREA_MANAGER   // Manages areas within sites
+  SHEQ           // Safety Health Environment Quality officer
+  GM             // General Manager (read-mostly, reports)
+  SITE_ADMIN     // Mobile app user (site managers, team leaders, supervisors)
+}
+
+enum UserPlatform {
+  WEB    // Dashboard access (web app)
+  MOBILE // Data capture (mobile app)
+  BOTH   // Access both platforms
+}
+
+model User {
+  id            String       @id @default(cuid())
+  email         String       @unique
+  name          String
+  phone         String?
+  role          UserRole
+  platform      UserPlatform @default(BOTH)
+  passwordHash  String?
+  active        Boolean      @default(true)
+  emailVerified DateTime?
+  lastLogin     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  siteAssignments  SiteAssignment[]
+  handovers        Handover[]
+  ppeRecons        PPEReconciliation[]
+  remedials        Remedial[]
+  ccvRecords       CCVRecord[]
+  hygieneChecks    DailyHygieneCheck[]
+  ncrs             NCR[]
+  iinms            IINM[]
+  qrScans          QRScan[]
+  syncRecords      SyncRecord[]
+  auditLogs        AuditLog[]
+  sessions         Session[]
+  impersonatedBy   String?
+  impersonating    Session[]      @relation("Impersonation")
+
+  @@index([organizationId])
+  @@index([email])
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token          String   @unique
+  impersonatorId String?
+  impersonator   User?    @relation("Impersonation", fields: [impersonatorId], references: [id])
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([token])
+}
+
+// ============================================================
+// SITES & AREAS
+// ============================================================
+
+model Site {
+  id            String   @id @default(cuid())
+  name          String   // e.g. "PepsiCo Dry Plant"
+  clientName    String   // e.g. "PepsiCo"
+  contractStart DateTime?
+  contractEnd   DateTime?
+  shiftPattern  String?  // e.g. "Day 09:00-17:00, Night 22:00-06:00"
+  address       String?
+  contactName   String?
+  contactPhone  String?
+  contactEmail  String?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  areas           Area[]
+  userAssignments SiteAssignment[]
+  mcsConfig       SiteMCSConfig?
+  qrCodes         QRCode[]
+  handovers       Handover[]
+  ppeRecons       PPEReconciliation[]
+  remedials       Remedial[]
+  ccvRecords      CCVRecord[]
+  hygieneChecks   DailyHygieneCheck[]
+  ncrs            NCR[]
+  iinms           IINM[]
+
+  @@index([organizationId])
+}
+
+model SiteAssignment {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  siteId   String
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  isPrimary Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, siteId])
+  @@index([userId])
+  @@index([siteId])
+}
+
+model Area {
+  id          String   @id @default(cuid())
+  name        String   // e.g. "Packing Line 1", "Cold Room"
+  code        String   // short code e.g. "PL1"
+  description String?
+  zone        String?  // broader zone grouping
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  siteId String
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  qrCode     QRCode?
+  qrScans    QRScan[]
+  handovers  Handover[]
+  hygieneChecks DailyHygieneCheck[]
+
+  @@index([siteId])
+}
+
+// ============================================================
+// QR CODES — Proof of Presence
+// ============================================================
+
+model QRCode {
+  id         String   @id @default(cuid())
+  code       String   @unique // unique QR payload
+  label      String   // human-readable label
+  areaId     String   @unique
+  area       Area     @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  siteId     String
+  site       Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  version    Int      @default(1) // incremented if regenerated
+  active     Boolean  @default(true)
+  printedAt  DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  scans      QRScan[]
+
+  @@index([siteId])
+  @@index([code])
+}
+
+model QRScan {
+  id           String   @id @default(cuid())
+  qrCodeId     String
+  qrCode       QRCode   @relation(fields: [qrCodeId], references: [id], onDelete: Cascade)
+  areaId       String
+  area         Area     @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scannedAt    DateTime @default(now())
+  gpsLat       Float?
+  gpsLng       Float?
+  motionVerified Boolean @default(false) // offline motion tracking verification
+  motionData   Json?    // accelerometer/gyroscope snapshot
+  deviceInfo   Json?    // device fingerprint
+  offline      Boolean  @default(false)
+  syncedAt     DateTime?
+
+  @@index([qrCodeId])
+  @@index([userId])
+  @@index([areaId])
+}
+
+// ============================================================
+// MCS — Method Cleaning Specification
+// ============================================================
+
+/// Template: reusable MCS definitions that can be applied to sites
+model MCSTemplate {
+  id        String   @id @default(cuid())
+  name      String   // e.g. "Dry Plant Standard", "Wet Plant Standard"
+  description String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  items      MCSItem[]
+  siteConfigs SiteMCSConfig[]
+
+  @@index([organizationId])
+}
+
+/// Individual cleaning method/chemical/equipment item in the MCS
+model MCSItem {
+  id          String   @id @default(cuid())
+  templateId  String
+  template    MCSTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  category    String   // e.g. "Chemical", "Equipment", "Method", "PPE"
+  name        String   // e.g. "Satellite Dilution", "Manual Dilution"
+  description String?
+  unit        String?  // e.g. "ml", "bar", "ppm"
+  frequency   String?  // e.g. "Daily", "Weekly", "Per Shift"
+  isDefault   Boolean  @default(true) // included by default when applied to a site
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  siteExceptions MCSException[]
+
+  @@index([templateId])
+}
+
+/// Site-specific MCS configuration — which template items are active per site
+model SiteMCSConfig {
+  id        String   @id @default(cuid())
+  siteId    String   @unique
+  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  templateId String
+  template   MCSTemplate @relation(fields: [templateId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  exceptions MCSException[]
+
+  @@index([siteId])
+}
+
+/// Exception: site-specific overrides — add rare activities or disable default ones
+model MCSException {
+  id          String   @id @default(cuid())
+  siteConfigId String
+  siteConfig   SiteMCSConfig @relation(fields: [siteConfigId], references: [id], onDelete: Cascade)
+  mcsItemId    String?
+  mcsItem      MCSItem?      @relation(fields: [mcsItemId], references: [id])
+  type         ExceptionType
+  reason       String?  // why this exception exists
+  createdAt    DateTime @default(now())
+
+  @@index([siteConfigId])
+}
+
+enum ExceptionType {
+  ADD      // Add an item not in the default template (e.g. water conductivity at a dry plant)
+  DISABLE  // Disable a default item (e.g. no satellite dilution at this site)
+  MODIFY   // Override frequency/unit for this site
+}
+
+// ============================================================
+// CAPTURE MODULES (Mobile App Data Capture)
+// ============================================================
+
+// --- 1. Daily Handover ---
+model Handover {
+  id          String   @id @default(cuid())
+  siteId      String
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  areaId      String?
+  area        Area?    @relation(fields: [areaId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  shift       String   // "Day", "Night"
+  handoverDate DateTime
+  status      HandoverStatus @default(PENDING)
+  tasksTotal  Int      @default(0)
+  tasksCompleted Int   @default(0)
+  evidencePhotoUrls Json? // array of photo URLs/paths
+  supervisorVerified Boolean @default(false)
+  supervisorId String?
+  clientSignedOff Boolean @default(false)
+  clientName   String?
+  notes       String?
+  offline     Boolean  @default(false)
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([siteId])
+  @@index([userId])
+  @@index([handoverDate])
+}
+
+enum HandoverStatus {
+  PENDING
+  IN_PROGRESS
+  READY
+  BLOCKED
+  SIGNED_OFF
+}
+
+// --- 2. PPE & Equipment Reconciliation ---
+model PPEReconciliation {
+  id          String   @id @default(cuid())
+  siteId      String
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  reconDate   DateTime
+  items       Json     // [{name, issued, returned, condition, notes}]
+  allReturned Boolean  @default(true)
+  discrepancies String?
+  evidencePhotoUrls Json?
+  offline     Boolean  @default(false)
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([siteId])
+  @@index([userId])
+}
+
+// --- 3. Remedials ---
+model Remedial {
+  id          String   @id @default(cuid())
+  siteId      String
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  remedialDate DateTime
+  area        String
+  issue       String   // what needs remediation
+  action      String   // corrective action taken
+  status      RemedialStatus @default(OPEN)
+  priority    String   @default("Medium") // High, Medium, Low
+  resolvedAt  DateTime?
+  resolvedBy  String?
+  evidencePhotoUrls Json?
+  offline     Boolean  @default(false)
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([siteId])
+  @@index([userId])
+  @@index([status])
+}
+
+enum RemedialStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  ESCALATED
+}
+
+// --- 4. CCV — Chemical Concentration Verification ---
+model CCVRecord {
+  id          String   @id @default(cuid())
+  siteId      String
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  checkDate   DateTime
+  area        String
+  chemical    String   // e.g. "QAC Sanitizer"
+  method      String   // e.g. "Satellite Dilution", "Manual Dilution"
+  expectedPpm Float?   // expected concentration
+  actualPpm   Float?   // measured concentration
+  passed      Boolean?
+  testStripPhotoUrl String?
+  notes       String?
+  offline     Boolean  @default(false)
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([siteId])
+  @@index([userId])
+  @@index([checkDate])
+}
+
+// --- 5. Daily Hygiene Check ---
+model DailyHygieneCheck {
+  id          String   @id @default(cuid())
+  siteId      String
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  areaId      String?
+  area        Area?    @relation(fields: [areaId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  checkDate   DateTime
+  checklist   Json     // [{item, passed, notes, photoUrl}]
+  overallPassed Boolean @default(false)
+  scorePercent Float?  // e.g. 85.0
+  notes       String?
+  offline     Boolean  @default(false)
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([siteId])
+  @@index([userId])
+  @@index([checkDate])
+}
+
+// --- 6. NCR — Non-Conformance Report ---
+model NCR {
+  id          String   @id @default(cuid())
+  siteId      String
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  ncrDate     DateTime
+  ncrNumber   String?  // auto-generated sequence
+  area        String
+  nonConformance String // description of deviation
+  severity    String   @default("Medium") // High, Medium, Low
+  rootCause   String?
+  correctiveAction String?
+  status      NCRStatus @default(OPEN)
+  closedAt    DateTime?
+  closedBy    String?
+  evidencePhotoUrls Json?
+  offline     Boolean  @default(false)
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([siteId])
+  @@index([userId])
+  @@index([status])
+}
+
+enum NCRStatus {
+  OPEN
+  INVESTIGATING
+  ACTION_PENDING
+  CLOSED
+}
+
+// --- 7. IINM — Injury Incident Near Miss ---
+model IINM {
+  id          String   @id @default(cuid())
+  siteId      String
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  reportDate  DateTime
+  type        IINMType
+  severity    String   @default("Medium") // High, Medium, Low
+  location    String
+  description String
+  personsInvolved String?
+  immediateAction String?
+  rootCause   String?
+  status      IINMStatus @default(REPORTED)
+  reportedTo  String?
+  evidencePhotoUrls Json?
+  offline     Boolean  @default(false)
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([siteId])
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+}
+
+enum IINMType {
+  INJURY
+  INCIDENT
+  NEAR_MISS
+}
+
+enum IINMStatus {
+  REPORTED
+  UNDER_INVESTIGATION
+  RESOLVED
+  ESCALATED
+}
+
+// ============================================================
+// OFFLINE SYNC ENGINE
+// ============================================================
+
+model SyncRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module      String   // "handover", "ppe", "remedial", "ccv", "hygiene", "ncr", "iinm", "qr_scan"
+  payload     Json     // the full record data
+  deviceId    String?
+  status      SyncStatus @default(PENDING)
+  attempts    Int      @default(0)
+  lastError   String?
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+enum SyncStatus {
+  PENDING    // queued, waiting for network
+  SYNCING    // currently syncing
+  SYNCED     // successfully synced
+  FAILED     // failed after retries
+  CONFLICT   // server-side conflict needs resolution
+}
+
+// ============================================================
+// AUDIT LOG
+// ============================================================
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
+  action      String   // e.g. "user.created", "site.qr_generated", "handover.signed_off"
+  entity      String   // e.g. "User", "Site", "Handover"
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

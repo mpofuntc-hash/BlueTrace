@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "BlueTrace",
+    "slug": "bluetrace-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0f2a2d"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.zentriva.bluetrace"
+    },
+    "android": {
+      "package": "com.zentriva.bluetrace",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ]
+    },
+    "plugins": [
+      "expo-camera",
+      "expo-barcode-scanner",
+      "expo-location",
+      "expo-notifications"
+    ]
+  }
+}
