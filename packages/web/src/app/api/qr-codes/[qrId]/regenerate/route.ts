@@ -5,13 +5,14 @@ import { generateQRCode } from '@/lib/utils';
 
 export async function POST(
   _req: NextRequest,
-  { params }: { params: { qrId: string } }
+  { params }: { params: Promise<{ qrId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const { qrId } = await params;
   const oldQR = await prisma.qRCode.findUnique({
-    where: { id: params.qrId },
+    where: { id: qrId },
     include: { area: true },
   });
 
@@ -19,7 +20,7 @@ export async function POST(
 
   // Deactivate old
   await prisma.qRCode.update({
-    where: { id: params.qrId },
+    where: { id: qrId },
     data: { active: false },
   });
 

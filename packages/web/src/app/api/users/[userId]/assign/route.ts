@@ -4,16 +4,17 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { userId: string } }
+  { params }: { params: Promise<{ userId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const { userId } = await params;
   const body = await req.json();
 
   // Check if already assigned
   const existing = await prisma.siteAssignment.findUnique({
-    where: { userId_siteId: { userId: params.userId, siteId: body.siteId } },
+    where: { userId_siteId: { userId: userId, siteId: body.siteId } },
   });
 
   if (existing) {
@@ -21,11 +22,11 @@ export async function POST(
   }
 
   // Check if user has any assignments (first one becomes primary)
-  const count = await prisma.siteAssignment.count({ where: { userId: params.userId } });
+  const count = await prisma.siteAssignment.count({ where: { userId: userId } });
 
   const assignment = await prisma.siteAssignment.create({
     data: {
-      userId: params.userId,
+      userId: userId,
       siteId: body.siteId,
       isPrimary: count === 0,
     },
@@ -36,7 +37,7 @@ export async function POST(
       userId: session.user.id,
       action: 'user.site_assigned',
       entity: 'User',
-      entityId: params.userId,
+      entityId: userId,
       metadata: { siteId: body.siteId },
     },
   });

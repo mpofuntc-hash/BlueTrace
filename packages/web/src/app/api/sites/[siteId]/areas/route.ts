@@ -5,13 +5,14 @@ import { generateQRCode } from '@/lib/utils';
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { siteId: string } }
+  { params }: { params: Promise<{ siteId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const { siteId } = await params;
   const areas = await prisma.area.findMany({
-    where: { siteId: params.siteId },
+    where: { siteId: siteId },
     include: { qrCode: true },
     orderBy: { name: 'asc' },
   });
@@ -21,11 +22,12 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { siteId: string } }
+  { params }: { params: Promise<{ siteId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const { siteId } = await params;
   const body = await req.json();
 
   // Create area
@@ -35,7 +37,7 @@ export async function POST(
       code: body.code,
       zone: body.zone || null,
       description: body.description || null,
-      siteId: params.siteId,
+      siteId: siteId,
     },
   });
 
@@ -45,7 +47,7 @@ export async function POST(
       code: generateQRCode(),
       label: `${body.name} (${body.code})`,
       areaId: area.id,
-      siteId: params.siteId,
+      siteId: siteId,
     },
   });
 

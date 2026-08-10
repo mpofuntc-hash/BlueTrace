@@ -4,15 +4,16 @@ import { prisma } from '@/lib/prisma';
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { userId: string } }
+  { params }: { params: Promise<{ userId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const { userId } = await params;
   const body = await req.json();
 
   const user = await prisma.user.update({
-    where: { id: params.userId },
+    where: { id: userId },
     data: { active: body.active },
   });
 

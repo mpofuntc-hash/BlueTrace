@@ -4,17 +4,19 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(
   _req: NextRequest,
-  { params }: { params: { userId: string } }
+  { params }: { params: Promise<{ userId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const { userId } = await params;
 
   // Only SUPER_ADMIN can impersonate
   if (session.user.role !== 'SUPER_ADMIN') {
     return NextResponse.json({ error: 'Only Super Admins can impersonate' }, { status: 403 });
   }
 
-  const targetUser = await prisma.user.findUnique({ where: { id: params.userId } });
+  const targetUser = await prisma.user.findUnique({ where: { id: userId } });
   if (!targetUser) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
   // Create impersonation session

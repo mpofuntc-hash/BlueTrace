@@ -4,16 +4,17 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { templateId: string } }
+  { params }: { params: Promise<{ templateId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const { templateId } = await params;
   const body = await req.json();
 
   const item = await prisma.mCSItem.create({
     data: {
-      templateId: params.templateId,
+      templateId: templateId,
       category: body.category,
       name: body.name,
       description: body.description || null,

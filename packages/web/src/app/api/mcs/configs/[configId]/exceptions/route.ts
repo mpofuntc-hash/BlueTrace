@@ -4,16 +4,17 @@ import { prisma } from '@/lib/prisma';
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { configId: string } }
+  { params }: { params: Promise<{ configId: string }> }
 ) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const { configId } = await params;
   const body = await req.json();
 
   const exception = await prisma.mCSException.create({
     data: {
-      siteConfigId: params.configId,
+      siteConfigId: configId,
       mcsItemId: body.mcsItemId || null,
       type: body.type,
       reason: body.reason || null,
