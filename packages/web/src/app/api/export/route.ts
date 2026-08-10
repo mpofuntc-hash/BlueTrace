@@ -329,7 +329,7 @@ export async function GET(req: NextRequest) {
           userId: session.user.id,
           action: 'report.export',
           entity: 'Report',
-          details: { module: 'summary', siteId, from, to },
+          metadata: { module: 'summary', siteId, from, to },
         },
       });
 
@@ -360,7 +360,7 @@ export async function GET(req: NextRequest) {
       userId: session.user.id,
       action: 'report.export',
       entity: 'Report',
-      details: { module, siteId, from, to, recordCount: data.length },
+      metadata: { module, siteId, from, to, recordCount: data.length },
     },
   });
 
