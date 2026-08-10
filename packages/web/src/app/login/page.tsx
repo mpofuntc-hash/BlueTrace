@@ -83,6 +83,15 @@ function LoginForm() {
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Sign In'}
             </button>
           </form>
+
+          <div className="mt-4 border-t border-slate-200 pt-4">
+            <button
+              onClick={() => { router.push(callbackUrl); router.refresh(); }}
+              className="btn-secondary w-full"
+            >
+              Skip to Demo Dashboard
+            </button>
+          </div>
         </div>
 
         <p className="mt-6 text-center text-xs text-bluetrace-300">

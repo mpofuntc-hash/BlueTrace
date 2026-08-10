@@ -3,7 +3,7 @@ import Credentials from 'next-auth/providers/credentials';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const { handlers: _handlers, auth: _auth, signIn, signOut } = NextAuth({
   session: { strategy: 'jwt' },
   pages: {
     signIn: '/login',
@@ -70,3 +70,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 });
+
+async function getDemoSession() {
+  const org = await prisma.organization.findFirst({ orderBy: { createdAt: 'asc' } });
+  if (!org) return null;
+  return {
+    user: {
+      id: 'demo-user',
+      name: 'Demo Admin',
+      email: 'demo@bluetrace.app',
+      role: 'SUPER_ADMIN',
+      organizationId: org.id,
+      organizationName: org.name,
+    },
+  };
+}
+
+export const handlers = _handlers;
+export async function auth() {
+  const session = await _auth();
+  if (session?.user) return session;
+  return getDemoSession();
+}
