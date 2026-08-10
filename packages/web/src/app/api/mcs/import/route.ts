@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
       action: 'mcs.import',
       entity: 'MCSTemplate',
       entityId: template.id,
-      details: { fileName: file.name, itemCount: parsedItems.length },
+      metadata: { fileName: file.name, itemCount: parsedItems.length },
     },
   });
 

@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
       action: 'mcs.export',
       entity: 'MCSTemplate',
       entityId: template.id,
-      details: { templateName: template.name, itemCount: template.items.length },
+      metadata: { templateName: template.name, itemCount: template.items.length },
     },
   });
 
